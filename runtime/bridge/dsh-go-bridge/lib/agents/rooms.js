@@ -797,7 +797,7 @@ export class Rooms {
         for (const seat of there) {
           for (const task of this.#holds(room, seat)) {
             if (task.state !== 'doing') continue;
-            if (room.log.about?.each) this.#change(room, seat.id, task, { state: 'done', result: why });
+            if (room.log.about?.each) this.#change(room, seat.id, task, { state: 'done', result: '', why });
             else this.#change(room, seat.id, task, { state: 'open', who: null, why, question: null, options: [], answer: null });
           }
         }
@@ -1305,7 +1305,7 @@ export class Rooms {
     if (!first) return;
     const tasks = [...room.log.board().values()], finish = { count: tasks.length, rev };
     room.finishing = { seat: first.id, ...finish };
-    const each = room.log.about.each && tasks.map(task => `## ${task.title}\n${task.result}`).join('\n\n');
+    const each = room.log.about.each && tasks.map(task => `## ${task.title}\n${task.why ? `Could not answer: ${task.why}` : task.result}`).join('\n\n');
     if (each) return this.#wake(room, first, `Everybody in ${this.#address(room)} has an answer of their own:\n\n${each}\n\nPut them together for the person: the conclusion in one short sentence on a line of its own, then where you all agree, where not and who is right there (check it), and what you advise.`, { reply: true, finish });
     this.#wake(room, first, `Every task in ${this.#address(room)} is done. Check that the whole holds together, put right what does not, and say last what came of it: the point in one short sentence on a line of its own, then what the person has to know.`, { reply: true, finish });
   }
@@ -1365,7 +1365,7 @@ export class Rooms {
   #letGo(room, seat, why) {
     for (const task of this.#holds(room, seat)) {
       // Its view is nobody else's to give.
-      if (room.log.about.each) { this.#change(room, seat.id, task, { state: 'done', result: why }); continue; }
+      if (room.log.about.each) { this.#change(room, seat.id, task, { state: 'done', result: '', why }); continue; }
       this.#change(room, seat.id, task, { state: 'open', who: null, why, question: null, options: [], answer: null });
       room.tried.add(`${task.id} ${seat.id}`);
     }
@@ -1656,7 +1656,7 @@ export class Rooms {
     }
     if (done !== undefined) {
       const task = mine('finish');
-      tx.change(seat.id, task, { state: 'done', step: task.steps.length, result: kept(str(done)), ...made?.kept.length ? { made: made.kept } : {} });
+      tx.change(seat.id, task, { state: 'done', step: task.steps.length, result: kept(str(done)), why: null, ...made?.kept.length ? { made: made.kept } : {} });
       // Who let something go by while this was going on may think better of it.
       tx.effect(live => live.passed.clear());
       said.push(`${task.id} is done. Take what is free, or end your turn: you are woken when there is more for you.${made?.lost.length ? ` Not found, so not listed: ${made.lost.join(', ')}.` : ''}`);
@@ -1676,7 +1676,7 @@ export class Rooms {
     const revealed = Boolean(room.finishing || this.#isFinished(room));
     const place = task => {
       const waits = task.needs.filter(id => board.get(id)?.state !== 'done'), step = task.steps.length > 0 ? `, ${task.step} of ${task.steps.length} steps` : '';
-      if (task.state === 'done') return about.each && !revealed && task.who !== seat.id ? 'done; kept from you until all are' : `done by ${task.who}: ${headline(task.result) || 'nothing said'}${more(task.result) ? ` [all of it: read ${this.#address(room)}/${task.id}]` : ''}`;
+      if (task.state === 'done') return about.each && !revealed && task.who !== seat.id ? 'done; kept from you until all are' : task.why ? `could not finish (${task.who}): ${headline(task.why)}` : `done by ${task.who}: ${headline(task.result) || 'nothing said'}${more(task.result) ? ` [all of it: read ${this.#address(room)}/${task.id}]` : ''}`;
       if (task.state === 'need') return `${task.who} waits for the person: ${headline(task.question)}`;
       if (task.state === 'doing') return task.who === seat.id ? `yours${step}${task.steps[task.step] ? ` (next: ${task.steps[task.step]})` : ''}${task.answer ? `. The person answered: ${task.answer}` : ''}` : `${task.who} is at it${step}`;
       const offer = room.offers.get(task.id);
@@ -1744,7 +1744,7 @@ export class Rooms {
     const task = named ? room.log.board().get(stripHost(named)) : undefined;
     if (task) {
       const hidden = room.log.about?.each && !room.finishing && !this.#isFinished(room) && task.who !== seat.id;
-      return [`${task.id} "${task.title}": ${task.state}${task.who ? `, ${task.who}` : ''}${task.for ? `, for ${task.for}` : ''}`, ...task.details ? [task.details] : [], ...task.result ? [hidden ? 'Result: kept from you until all are done.' : `Result:\n${task.result}`] : [], ...task.made?.length ? [`Made: ${task.made.map(({ path }) => path).join(', ')}`] : []].join('\n\n');
+      return [`${task.id} "${task.title}": ${task.state}${task.who ? `, ${task.who}` : ''}${task.for ? `, for ${task.for}` : ''}`, ...task.details ? [task.details] : [], ...task.why ? [`Could not finish: ${task.why}`] : [], ...task.result ? [hidden ? 'Result: kept from you until all are done.' : `Result:\n${task.result}`] : [], ...task.made?.length ? [`Made: ${task.made.map(({ path }) => path).join(', ')}`] : []].join('\n\n');
     }
     const said = room.log.all().filter(record => record.say), end = before === undefined ? said.length : said.findIndex(({ id }) => id === before);
     if (end < 0) throw new PeerError(`${this.#address(room)} has no message ${before}`);
@@ -1973,7 +1973,7 @@ export class Rooms {
       const hadLocalBinding = seat.node === this.#self && Boolean(seat.key || seat.handle);
       const tx = this.#stage(current.id, current);
       for (const task of tx.holds(seat)) {
-        if (tx.log.about?.each) tx.change(YOU, task, { state: 'done', result: 'member removed' });
+        if (tx.log.about?.each) tx.change(YOU, task, { state: 'done', result: '', why: 'member removed' });
         else tx.change(YOU, task, { state: 'open', who: null, why: 'member removed', question: null, options: [], answer: null });
       }
       tx.put(YOU, { seatRemove: { seat: seat.id } });

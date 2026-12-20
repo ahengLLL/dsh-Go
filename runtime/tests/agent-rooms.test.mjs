@@ -282,7 +282,10 @@ test('all answer the same on their own, then the first puts it together; who can
     return 'PASS';
   });
   const id = await s.rooms.open({ agents: ['a', 'b', 'c'], cwd: '/work', each: true, text: 'is this safe?' }); await s.settle();
-  assert.match(sum, /## A\na says yes\nbecause\n\n## B\nb says yes\nbecause\n\n## C\nout of credit/);
+  assert.match(sum, /## A\na says yes\nbecause\n\n## B\nb says yes\nbecause\n\n## C\nCould not answer: out of credit/);
+  const failed = [...s.room(id).board().values()].find(task => task.who === 'c');
+  assert.equal(failed.result, '');
+  assert.equal(failed.why, 'out of credit');
   assert.deepEqual(s.said(id), ['you: is this safe?', 'a: We agree.']);
   assert.deepEqual([...s.sessions.values()].map(each => each.turns), [2, 1, 1]);
 });

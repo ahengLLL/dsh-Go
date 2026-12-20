@@ -988,6 +988,8 @@ class HiveModel {
         // Everybody was given the same, and what came of it are their own words.
         case 'doing' when view.each:
           break;
+        case 'done' when view.each && (change['why'] as String?)?.isNotEmpty == true:
+          yield at(from, HiveEventKind.trouble, change['why'] as String);
         case 'done' when view.each:
           yield HiveEvent(
             id: record.id,
